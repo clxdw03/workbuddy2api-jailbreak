@@ -1,0 +1,15 @@
+[Unit]
+Description=wb2api tail-contract shim (127.0.0.1:7864 -> 7863)
+After=network.target docker.service
+Wants=docker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/wb2api/data/shim.py
+Restart=always
+RestartSec=2
+StandardOutput=append:/opt/wb2api/data/shim.log
+StandardError=append:/opt/wb2api/data/shim.log
+
+[Install]
+WantedBy=multi-user.target

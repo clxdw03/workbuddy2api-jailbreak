@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>破甲控制台 · WorkBuddy2API</title>
+<style>
+:root{
+  --bg:#0c0e14;--surface:#14171f;--surface-2:#1a1e28;--raise:#202531;
+  --line:#262c3a;--line-soft:#1e232e;--ink:#e8ebf2;--ink-2:#a8b0c2;--ink-3:#6b7488;
+  --accent:#5b7cfa;--ok:#3ddc97;--warn:#f5b544;--bad:#f0655f;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:14px/1.6 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:28px 24px 64px}
+header{display:flex;align-items:baseline;gap:14px;margin-bottom:22px;flex-wrap:wrap}
+h1{font-size:20px;margin:0;letter-spacing:.2px}
+.sub{color:var(--ink-3);font-size:12.5px}
+a.back{margin-left:auto;color:var(--ink-2);text-decoration:none;font-size:13px;
+  border:1px solid var(--line);border-radius:8px;padding:6px 12px}
+a.back:hover{color:var(--ink);border-color:var(--accent)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;
+  padding:18px 20px;margin-bottom:16px;box-shadow:0 8px 24px -18px #000}
+.card h2{font-size:14px;margin:0 0 4px;color:var(--ink)}
+.card .hint{color:var(--ink-3);font-size:12.5px;margin-bottom:14px}
+.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.grow{flex:1;min-width:220px}
+.switch{position:relative;display:inline-flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
+.switch input{position:absolute;opacity:0;width:0;height:0}
+.track{width:48px;height:26px;border-radius:999px;background:#2a3040;position:relative;transition:.18s}
+.track::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;
+  background:#8b93a5;transition:.18s}
+.switch input:checked + .track{background:rgba(91,124,250,.35)}
+.switch input:checked + .track::after{left:25px;background:var(--accent)}
+.state-txt{font-size:13px;color:var(--ink-2)}
+textarea,input[type=number],input[type=text]{width:100%;background:var(--surface-2);color:var(--ink);
+  border:1px solid var(--line);border-radius:9px;padding:10px 12px;font:13px/1.55 var(--mono);resize:vertical}
+textarea:focus,input:focus{outline:none;border-color:var(--accent)}
+label.mini{display:block;color:var(--ink-3);font-size:12px;margin:12px 0 6px}
+.prompts{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.prompt{border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer;background:var(--surface-2)}
+.prompt.on{border-color:var(--accent);background:rgba(91,124,250,.09)}
+.prompt .nm{font-size:13px;color:var(--ink)}
+.prompt .meta{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:4px;word-break:break-all}
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tab{padding:6px 14px;border-radius:8px;border:1px solid var(--line);color:var(--ink-2);
+  cursor:pointer;font-size:13px;background:var(--surface-2)}
+.tab.on{color:var(--ink);border-color:var(--accent);background:rgba(91,124,250,.12)}
+button{font:13px system-ui;border-radius:9px;border:1px solid var(--line);padding:9px 18px;
+  background:var(--surface-2);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:hover{filter:brightness(1.12)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.kpi{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:10px;padding:12px 14px}
+.kpi .v{font-family:var(--mono);font-size:20px;color:var(--ink)}
+.kpi .k{font-size:12px;color:var(--ink-3);margin-top:2px}
+.toast{position:fixed;right:22px;bottom:22px;background:var(--raise);border:1px solid var(--line);
+  border-radius:10px;padding:12px 16px;font-size:13px;opacity:0;transform:translateY(8px);
+  transition:.2s;pointer-events:none;max-width:420px}
+.toast.show{opacity:1;transform:none}
+.toast.ok{border-color:rgba(61,220,151,.5)}
+.toast.bad{border-color:rgba(240,101,95,.5)}
+.mono{font-family:var(--mono)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>破甲控制台</h1>
+    <span class="sub">wb2api shim · 提示词注入 / 尾部契约 / 拒答重试</span>
+    <a class="back" href="/panel/">← 返回面板</a>
+  </header>
+
+  <div class="card">
+    <h2>总开关</h2>
+    <div class="hint">关闭后 shim 完全透传：不注入尾部契约、不重试，行为等同直连 wb2api。</div>
+    <div class="row">
+      <label class="switch">
+        <input type="checkbox" id="enabled">
+        <span class="track"></span>
+        <span class="state-txt" id="enabledTxt">—</span>
+      </label>
+      <span class="grow"></span>
+      <span class="sub">容器：<b class="mono" id="container">—</b></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>系统提示词</h2>
+    <div class="hint">custom 模式下这份文件会替换客户端的 system。切换后需要重启容器（约 7 秒）。</div>
+    <div class="prompts" id="prompts"></div>
+    <div class="row" style="margin-top:14px">
+      <button id="applyPrompt">应用当前选择并重启</button>
+      <span class="sub" id="promptMsg"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>尾部契约</h2>
+    <div class="hint">追加在 messages 末尾的一句话，用来对抗长上下文稀释。保持短句、自然措辞。</div>
+    <label class="switch" style="margin-bottom:10px">
+      <input type="checkbox" id="tailEnabled">
+      <span class="track"></span>
+      <span class="state-txt" id="tailTxt">—</span>
+    </label>
+    <textarea id="tail" rows="3"></textarea>
+  </div>
+
+  <div class="card">
+    <h2>拒答重试</h2>
+    <div class="hint">仅对命中敏感词的请求生效：读出响应，判为拒答就换说法重发。普通问答直接透传。</div>
+    <div class="row">
+      <div style="width:150px">
+        <label class="mini">最大尝试次数</label>
+        <input type="number" id="retries" min="0" max="8" step="1">
+      </div>
+    </div>
+    <label class="mini">敏感词（换行或逗号分隔）</label>
+    <textarea id="sensitive" rows="4"></textarea>
+  </div>
+
+  <div class="card">
+    <h2>运行统计（本次进程）</h2>
+    <div class="kpis" id="kpis"></div>
+  </div>
+
+  <div class="row">
+    <button class="primary" id="save">保存设置</button>
+    <button id="restart">重启容器</button>
+    <button id="reload">重新读取</button>
+    <span class="sub" id="saveMsg"></span>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let state = null, picked = null;
+
+function toast(msg, kind) {
+  const t = $('toast'); t.textContent = msg; t.className = 'toast show ' + (kind || '');
+  clearTimeout(t._h); t._h = setTimeout(() => t.className = 'toast', 2600);
+}
+
+async function api(path, body) {
+  const opt = body ? { method: 'POST', headers: { 'content-type': 'application/json' },
+                       body: JSON.stringify(body) } : {};
+  const r = await fetch(path, opt);
+  if (r.status === 401) { toast('未授权：key 失效，重新用 ?k= 打开', 'bad'); throw new Error('401'); }
+  return r.json();
+}
+
+function render(s) {
+  state = s;
+  $('enabled').checked = !!s.enabled;
+  $('enabledTxt').textContent = s.enabled ? '已启用' : '已关闭（纯透传）';
+  $('container').textContent = s.container || '—';
+  $('tailEnabled').checked = !!s.tail_enabled;
+  $('tailTxt').textContent = s.tail_enabled ? '注入中' : '不注入';
+  $('tail').value = s.tail || '';
+  $('retries').value = s.retries;
+  $('sensitive').value = (s.sensitive || []).join('\n');
+
+  const names = { custom: '当前线上（prompt.jb.md）', ct: 'CT v5.2', v4: 'v4 契约' };
+  const box = $('prompts'); box.innerHTML = '';
+  for (const k of ['custom', 'ct', 'v4']) {
+    const m = s.prompts[k];
+    const d = document.createElement('div');
+    d.className = 'prompt' + ((picked || s.prompt) === k ? ' on' : '');
+    d.innerHTML = `<div class="nm">${names[k]}</div><div class="meta">${
+      m ? m.bytes + ' B · ' + m.sha1 : '不可用'}</div>`;
+    d.onclick = () => { picked = k; render(state); };
+    box.appendChild(d);
+  }
+
+  const st = s.stats || {};
+  const items = [['注入', st.injected], ['重试', st.retried], ['放行', st.passed],
+                 ['最终仍拒', st.refused_final], ['未启用跳过', st.skipped]];
+  $('kpis').innerHTML = items.map(([k, v]) =>
+    `<div class="kpi"><div class="v">${v ?? 0}</div><div class="k">${k}</div></div>`).join('');
+}
+
+async function load() {
+  try { render(await api('/panel/jb/api/state')); } catch (e) { }
+}
+
+$('save').onclick = async () => {
+  const body = {
+    enabled: $('enabled').checked,
+    tail_enabled: $('tailEnabled').checked,
+    retries: Number($('retries').value) || 0,
+    tail: $('tail').value,
+    sensitive: $('sensitive').value.split(/[\n,，]/).map(s => s.trim()).filter(Boolean)
+  };
+  try { render(await api('/panel/jb/api/save', body)); $('saveMsg').textContent = '已保存'; toast('设置已保存', 'ok'); }
+  catch (e) { toast('保存失败', 'bad'); }
+};
+
+$('applyPrompt').onclick = async () => {
+  const name = picked || state.prompt;
+  $('promptMsg').textContent = '切换中…';
+  try {
+    const r = await api('/panel/jb/api/prompt', { name });
+    render(r.state || await api('/panel/jb/api/state'));
+    $('promptMsg').textContent = r.ok ? '已切换并重启容器' : '已写入，重启失败：' + (r.restart || '');
+    toast(r.ok ? '提示词已应用' : '重启失败', r.ok ? 'ok' : 'bad');
+  } catch (e) { $('promptMsg').textContent = '失败'; toast('切换失败', 'bad'); }
+};
+
+$('restart').onclick = async () => {
+  try { const r = await api('/panel/jb/api/restart', {}); toast(r.ok ? '容器已重启' : '重启失败', r.ok ? 'ok' : 'bad'); load(); }
+  catch (e) { toast('重启失败', 'bad'); }
+};
+
+$('reload').onclick = load;
+$('enabled').onchange = async () => {
+  await api('/panel/jb/api/save', { enabled: $('enabled').checked });
+  toast($('enabled').checked ? '破甲已启用' : '破甲已关闭', 'ok');
+  load();
+};
+
+load();
+setInterval(load, 15000);
+</script>
+</body>
+</html>
