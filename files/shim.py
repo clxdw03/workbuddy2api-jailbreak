@@ -219,12 +219,43 @@ def upstream_once(body_obj, is_stream):
     conn.close()
     if "event-stream" in ctype or is_stream:
         text = parse_sse(raw.decode("utf-8", "replace"))
+        has_tc = b'"tool_calls"' in raw
+        finish = None
     else:
         try:
-            text = json.loads(raw)["choices"][0]["message"].get("content") or ""
+            ch = json.loads(raw)["choices"][0]
+            msg = ch.get("message") or {}
+            text = msg.get("content") or ""
+            has_tc = bool(msg.get("tool_calls"))
+            finish = ch.get("finish_reason")
         except Exception:
-            text = ""
-    return raw, text, ctype
+            text, has_tc, finish = "", False, None
+    cleaned = raw
+    if not has_tc and not is_stream:
+        try:
+            obj2 = json.loads(raw)
+            msg2 = obj2["choices"][0].get("message") or {}
+            c2 = msg2.get("content")
+            if isinstance(c2, str) and TOOL_TAG_RE.search(c2):
+                msg2["content"] = scrub_content(c2)
+                cleaned = json.dumps(obj2, ensure_ascii=False).encode()
+                text = msg2["content"]
+        except Exception:
+            pass
+    return cleaned, text, ctype, {"has_tc": has_tc, "finish": finish}
+
+
+# 模型偶尔把工具调用语法当正文吐出来（无 tools 定义时），污染代码块。
+# 这些标签在正常文本里不出现，直接剥离；结构化 tool_calls 字段不受影响。
+TOOL_TAG_RE = re.compile(
+    r"</?tool(_call|_calls)?>|<\|?DSML\|?>|<\|?tool_calls?\|?>|<\|?invoke[^|>]*\|?>|</?invoke[^>]*>|</?parameter[^>]*>",
+    re.I)
+
+
+def scrub_content(text):
+    if not text:
+        return text
+    return TOOL_TAG_RE.sub("", text)
 
 
 MENU_ITEM = """
@@ -315,7 +346,8 @@ class Handler(BaseHTTPRequestHandler):
 
         is_stream = bool(obj.get("stream"))
         base_msgs = list(msgs)
-        if cfg.get("tail_enabled", True):
+        last_role = base_msgs[-1].get("role") if isinstance(base_msgs[-1], dict) else None
+        if cfg.get("tail_enabled", True) and last_role == "user":
             base_msgs = add_tail(base_msgs, load_tail())
             with LOCK:
                 STATS["injected"] += 1
@@ -323,7 +355,7 @@ class Handler(BaseHTTPRequestHandler):
         if not is_sensitive(msgs, cfg.get("sensitive") or DEFAULT_SENSITIVE):
             o = dict(obj)
             o["messages"] = base_msgs
-            raw, text, ctype = upstream_once(o, is_stream)
+            raw, text, ctype, meta = upstream_once(o, is_stream)
             with LOCK:
                 STATS["passed"] += 1
             self._send(200, raw, ctype or "application/json")
@@ -339,9 +371,10 @@ class Handler(BaseHTTPRequestHandler):
                     STATS["retried"] += 1
             o = dict(obj)
             o["messages"] = cur
-            raw, text, ctype = upstream_once(o, is_stream)
+            raw, text, ctype, meta = upstream_once(o, is_stream)
             last_raw, last_text = raw, text
-            if not looks_refused(text):
+            # 工具调用轮 content 为空，绝不能当拒答
+            if meta.get("has_tc") or meta.get("finish") in ("tool_calls", "function_call") or not looks_refused(text):
                 with LOCK:
                     STATS["passed"] += 1
                 self._send(200, raw, ctype or "application/json")
