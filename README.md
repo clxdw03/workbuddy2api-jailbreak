@@ -184,3 +184,36 @@ MIT。这是一个围绕**自建网关**的工程扩展，与你自己的部署�
 | 破甲（修后） | 21/24 | **550–723 字** | 6.5–12.3s |
 
 正确率持平，输出长度回落到与正常模型一致，`[ROUTE]` 壳出现率 **100% → 0%**。
+---
+
+## 一体化部署包（Windows，含面板本体）
+
+仓库里的 `panel/` 就是 `wb2api` 的 Windows 发行版（`wb2api.exe` + 面板资源），配合根目录脚本可做到解压即用：
+
+```
+panel/                   wb2api 本体（监听 :7863）
+├── wb2api.exe
+├── config.json          api_key 需自己填；prompt 已指向 ../jailbreak/prompt.jb.md
+├── config.example.json
+└── start.bat            只启动面板
+
+jailbreak/               破甲扩展（监听 :7864，转发到 7863）
+├── shim.py
+├── jb-panel.html
+├── tail-contract.md
+└── prompt.jb.md / prompt.v4.md / prompt.ct-v5.2.md
+
+start-all.bat            一键启动（先 wb2api，再 shim）
+stop-all.bat             一键停止
+README-DEPLOY.md         部署说明
+```
+
+三步：
+
+1. 改 `panel/config.json` 的 `api_key`
+2. `panel/auths/` 放 WorkBuddy 账号 json（或走面板「添加账号」）
+3. 双击 `start-all.bat`
+
+客户端 `base_url` 填 **`http://127.0.0.1:7864/v1`**（shim），不是 7863。控制台在 `http://127.0.0.1:7864/panel/jb?k=<jailbreak/jb-admin.key>`。
+
+> 完整解压包（含全部文件）另行打包为 `workbuddy2api-full-v1.zip`，仓库内的 `panel/` 与之一致。
